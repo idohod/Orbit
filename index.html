@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Orbit — ניהול משימות ותשלומים</title>
+  <link rel="stylesheet" href="styles.css?v=43">
+</head>
+<body class="signed-out">
+  <div class="login-screen" id="loginScreen">
+    <div class="login-card">
+      <div class="login-brand"><span class="brand-mark"><span></span></span><span>orbit</span></div>
+      <h1>כניסה ל-Orbit</h1>
+      <p>תכנון משימות, מעקב אחרי תשלומי לקוחות וטיפול בבקשות לקביעת פגישות.</p>
+      <div id="googleButton" class="google-button-slot"></div>
+      <p class="login-error" id="loginError" hidden></p>
+      <small class="login-note">המשימות והתשלומים נשמרים במכשיר הזה, בנפרד לכל חשבון Google.</small>
+      <small class="app-version login-version" data-app-version></small>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="דף הבית של Orbit">
+        <span class="brand-mark"><span></span></span>
+        <span>orbit</span>
+      </a>
+
+      <nav class="main-nav" aria-label="ניווט ראשי">
+        <button class="nav-item active" data-view="tasks">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-5M5 4h14a1 1 0 011 1v14H4V5a1 1 0 011-1z"/><path d="M8 21h8"/></svg>
+          <span>משימות</span>
+        </button>
+        <button class="nav-item" data-view="payments">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/></svg>
+          <span>תשלומים</span>
+        </button>
+        <button class="nav-item" data-view="customers">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18 14a5 5 0 013.5 6"/></svg>
+          <span>לקוחות</span>
+        </button>
+        <button class="nav-item" data-view="requests">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a4 4 0 01-4 4H8l-5 3v-7a4 4 0 01-1-2V7a4 4 0 014-4h11a4 4 0 014 4v8z"/><path d="M7 8h10M7 12h6"/></svg>
+          <span>בקשות</span>
+          <b class="nav-badge" id="requestBadge" hidden></b>
+        </button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <button class="nav-item" id="settingsButton">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a8 8 0 000-6l2-1.5-2-3.4-2.3 1a8 8 0 00-5.1-2L11.5 1h-4l-.5 2.1A8 8 0 002 5.2L-.3 3.5l-2 3.4 1.8 1.3a8 8 0 00.1 6.2L-2 16l2 3.4 2.2-1.1a8 8 0 005.2 2l.5 2.1h4l.5-2.1a8 8 0 005-2l2.3 1.1 2-3.4-2-1.5z"/></svg>
+          <span>הגדרות</span>
+        </button>
+        <div class="profile">
+          <div class="avatar" id="profileAvatar">JD</div>
+          <div><strong id="profileName"></strong><small id="profileEmail"></small><small class="app-version" data-app-version></small></div>
+          <button class="icon-button sign-out-button" id="signOutButton" aria-label="יציאה" title="יציאה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg></button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow" id="todayLabel"></p>
+          <h1 id="pageTitle"></h1>
+        </div>
+        <div class="top-actions"><span class="cloud-status" id="cloudStatus" hidden></span>
+          <button class="icon-button notification-button" aria-label="התראות">
+            <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+            <span class="notification-dot"></span>
+          </button>
+          <button class="icon-button notification-button top-sign-out" id="topSignOut" aria-label="יציאה" title="יציאה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg></button>
+          <button class="primary-button" id="addButton"><span>+</span> משימה חדשה</button>
+        </div>
+      </header>
+
+      <div class="company-bar" id="companyBar" role="group" aria-label="חברות"></div>
+
+      <section class="view active" id="tasksView">
+        <div class="stats-grid">
+          <article class="stat-card"><div class="stat-icon purple"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div><span>זמן שנותר היום</span><strong id="timeLeft">4h 30m</strong></div></article>
+          <article class="stat-card"><div class="stat-icon green"><svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg></div><div><span>הושלמו היום</span><strong id="completedToday">3 of 8</strong></div></article>
+          <article class="stat-card"><div class="stat-icon amber"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3l9-16z"/><path d="M12 9v4M12 16v.01"/></svg></div><div><span>עדיפות גבוהה</span><strong id="highPriority">3 open</strong></div></article>
+          <article class="stat-card"><div class="stat-icon red"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5M12 16v.01"/></svg></div><div><span>באיחור</span><strong id="overdueCount">2 tasks</strong></div></article>
+        </div>
+
+        <div class="content-card">
+          <div class="toolbar">
+            <div class="tabs" id="taskTabs">
+              <button class="tab active" data-filter="upcoming">הבאות</button>
+              <button class="tab" data-filter="today">היום</button>
+              <button class="tab" data-filter="all">הכול</button>
+              <button class="tab" data-filter="done">הושלמו</button>
+              <button class="tab" data-filter="meetings">פגישות וחיובים</button>
+            </div>
+            <div class="toolbar-right">
+              <label class="search-box"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg><input id="taskSearch" type="search" placeholder="חיפוש משימות"></label>
+              <select id="taskCustomer" class="sort-select customer-filter" aria-label="סינון לפי לקוח"><option value="">כל הלקוחות</option></select>
+              <select id="taskSort" class="sort-select" aria-label="מיון משימות"><option value="date">מיון: תאריך</option><option value="priority">מיון: עדיפות</option><option value="due">מיון: תאריך יעד</option></select>
+            </div>
+          </div>
+          <div class="meeting-summary" id="meetingSummary" hidden></div>
+          <div class="task-list" id="taskList"></div>
+        </div>
+      </section>
+
+      <section class="view" id="paymentsView">
+        <div class="payment-stats stats-grid">
+          <article class="stat-card"><div><span>הכנסות</span><strong class="success-text" id="statIncome">₪0</strong><small id="statIncomeSub"></small></div></article>
+          <article class="stat-card"><div><span>הוצאות</span><strong class="red-text" id="statExpenses">₪0</strong><small id="statExpensesSub"></small></div></article>
+          <article class="stat-card"><div><span>רווח נקי</span><strong id="statNet">₪0</strong><small>הכנסות פחות הוצאות</small></div></article>
+          <article class="stat-card"><div><span>ממתין</span><strong class="amber-text" id="statPending">₪0</strong><small id="statPendingSub"></small></div></article>
+        </div>
+        <div class="content-card">
+          <div class="toolbar">
+            <div class="tabs" id="paymentTabs"><button class="tab active" data-filter="all">הכול</button><button class="tab" data-filter="income">הכנסות</button><button class="tab" data-filter="expense">הוצאות</button><button class="tab" data-filter="paid">שולמו</button><button class="tab" data-filter="pending">ממתינים</button></div>
+            <div class="toolbar-right"><label class="search-box"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg><input id="paymentSearch" type="search" placeholder="חיפוש תשלומים"></label><select id="currencySelect" class="sort-select" aria-label="מטבע"><option value="ILS">₪ ILS</option><option value="USD">$ USD</option><option value="EUR">€ EUR</option><option value="GBP">£ GBP</option></select><button type="button" class="secondary-button upload-button" id="uploadPdfButton" title="הוספת תשלום מחשבונית או קבלה ב-PDF (אפשר גם לגרור קובץ PDF לכאן)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span class="upload-label">העלאת PDF</span></button><input type="file" id="pdfInput" accept="application/pdf,.pdf" hidden></div>
+          </div>
+          <div class="payment-layout"><div class="payment-list" id="paymentList"></div><aside class="customer-panel"><h3 id="sidePanelTitle">לקוחות</h3><div id="customerList"></div></aside></div>
+        </div>
+      </section>
+
+      <section class="view" id="customersView">
+        <div class="content-card">
+          <div class="toolbar"><div><p class="eyebrow">לכל חברה הלקוחות שלה</p><h2 class="toolbar-title" id="customersTitle">לקוחות</h2></div><div class="toolbar-right"><label class="search-box"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg><input id="customerSearch" type="search" placeholder="חיפוש לקוחות"></label><div class="view-toggle" role="tablist" aria-label="תצוגה"><button type="button" class="active" data-customer-mode="cards">כרטיסים</button><button type="button" data-customer-mode="summary">טבלת סיכום</button></div><button type="button" class="secondary-button upload-button" id="exportCustomers" title="הורדת טבלת הסיכום כקובץ Excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg><span class="upload-label">ייצוא לאקסל</span></button></div></div>
+          <div id="customerGrid" class="customer-grid"></div>
+          <div id="customerSummary" class="customer-summary" hidden></div>
+        </div>
+      </section>
+
+      <section class="view" id="requestsView">
+        <div class="request-grid">
+          <article class="content-card request-panel">
+            <div class="panel-heading"><div><p class="eyebrow">מיילים והודעות מלקוחות</p><h2>תיבת דואר</h2></div><div class="panel-actions"><button class="secondary-button" id="pasteRequest" type="button">הדבקת הודעה</button><button class="primary-button" id="checkEmail" type="button">בדיקת מיילים</button></div></div>
+            <div class="tabs request-tabs" id="requestTabs"><button class="tab active" data-filter="open">פתוחות</button><button class="tab" data-filter="done">טופלו</button></div>
+            <p class="request-status" id="requestStatus" role="status"></p>
+            <div id="requestList" class="request-list"></div>
+          </article>
+          <article class="content-card message-panel" id="requestDetail"></article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header"><div><p class="eyebrow" id="modalEyebrow">פריט חדש</p><h2 id="modalTitle">משימה חדשה</h2></div><button class="icon-button" id="closeModal" aria-label="סגירה">×</button></div>
+      <form id="itemForm" data-tab="details">
+        <div class="form-tabs" role="tablist" aria-label="חלקי הטופס"><button type="button" role="tab" class="form-tab active" data-form-tab="details" aria-selected="true">פרטים</button><button type="button" role="tab" class="form-tab" data-form-tab="description" aria-selected="false">תיאור<i class="form-tab-dot" id="descriptionDot" hidden></i></button></div>
+        <div id="taskFormFields"><label>חברה<select name="taskCompany"></select></label><label>שם<input name="name" required placeholder="מה צריך לעשות?"></label><div class="form-row"><label>לקוח (לפגישה)<input name="taskCustomer" list="customerNames" placeholder="לא חובה" autocomplete="off"></label><label>תעריף לשעה<input name="rate" type="number" min="0" step="any" placeholder="ללא חיוב"></label></div><datalist id="customerNames"></datalist><div class="form-row"><label>תאריך<input name="date" type="date" required></label><label>שעה<input name="time" type="time" required></label></div><div class="form-row"><label>משך<input name="duration" placeholder="1.25ש / 1:15 / 1ש 15ד"></label><label>תאריך יעד<input name="due" type="date" required></label></div><label>עדיפות<select name="priority"><option value="High">גבוהה</option><option value="Medium" selected>בינונית</option><option value="Low">נמוכה</option></select></label><p class="charge-preview" id="chargePreview" hidden></p><label class="check-label" id="saveRateField" hidden><input type="checkbox" name="saveRate" checked> <span id="saveRateLabel"></span></label><label>הערות<textarea name="notes" placeholder="פרטים נוספים (לא חובה)"></textarea></label><label class="check-label"><input type="checkbox" name="addToCalendar" checked> <span id="calendarLabel">הוספה ליומן Google</span></label></div>
+        <div id="paymentFormFields" hidden><p class="form-hint" id="pdfHint" hidden></p><div class="kind-toggle" role="radiogroup" aria-label="סוג"><label><input type="radio" name="paymentKind" value="income" checked><span>הכנסה · כסף נכנס</span></label><label><input type="radio" name="paymentKind" value="expense"><span>הוצאה · כסף יוצא</span></label></div><label>חברה<select name="paymentCompany"></select></label><label><span id="partyLabel">לקוח</span><input name="customer" required placeholder="שם הלקוח"></label><label id="categoryField" hidden>קטגוריה<select name="category"><option value="Rent &amp; office">שכירות ומשרד</option><option value="Software &amp; subscriptions">תוכנה ומנויים</option><option value="Equipment">ציוד</option><option value="Suppliers &amp; materials">ספקים וחומרים</option><option value="Marketing">שיווק</option><option value="Travel &amp; car">נסיעות ורכב</option><option value="Salaries &amp; freelancers">משכורות ופרילנסרים</option><option value="Taxes &amp; fees">מסים ואגרות</option><option value="Other" selected>אחר</option></select></label><div class="form-row"><label>סכום<input name="amount" type="number" min="0" step="0.01" required></label><label>תאריך<input name="paymentDate" type="date" required></label></div><div class="form-row"><label>סטטוס<select name="status"><option value="Paid">שולם</option><option value="Pending" selected>ממתין</option></select></label><label>תאריך יעד לתשלום<input name="paymentDue" type="date" required></label></div><label>הערה<input name="paymentNote" placeholder="מספר חשבונית או פרטים (לא חובה)"></label></div>
+        <div id="descriptionPane"><label>תיאור מלא<textarea name="description" class="description-input" dir="auto" placeholder="כל הפרטים: מה צריך לעשות, שלבים, אנשי קשר, כתובות, קישורים, מה סוכם… (לא חובה)"></textarea></label><small class="description-help">התיאור יוצג בחלון הפרטים (לחיצה כפולה על השם ברשימה).</small></div>
+        <div class="modal-actions"><button type="button" class="secondary-button" id="cancelModal">ביטול</button><button type="submit" class="primary-button" id="saveModal">שמירת משימה</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="detailBackdrop">
+    <div class="modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <div class="modal-header"><div><p class="eyebrow" id="detailEyebrow">פרטים</p><h2 id="detailTitle"></h2></div><button class="icon-button" id="closeDetail" aria-label="סגירה">×</button></div>
+      <div class="detail-body" id="detailBody"></div>
+      <div class="modal-actions detail-actions"><button type="button" class="secondary-button" id="detailClose">סגירה</button><button type="button" class="primary-button" id="detailEdit">עריכה</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="companyBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="companyModalTitle">
+      <div class="modal-header"><div><p class="eyebrow">חברות</p><h2 id="companyModalTitle">ניהול חברות</h2></div><button class="icon-button" id="closeCompanyModal" aria-label="סגירה">×</button></div>
+      <form id="companyForm">
+        <p class="company-help">לכל חברה יש משימות, תשלומים ולקוחות משלה.</p>
+        <div id="companyRows"></div>
+        <p class="login-error" id="companyError" hidden></p>
+        <button type="button" class="secondary-button add-company" id="addCompanyRow">+ הוספת חברה</button>
+        <div class="modal-actions"><button type="button" class="secondary-button" id="cancelCompanyModal">ביטול</button><button type="submit" class="primary-button">שמירת החברות</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="customerBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="customerModalTitle">
+      <div class="modal-header"><div><p class="eyebrow" id="customerModalEyebrow">לקוח חדש</p><h2 id="customerModalTitle">הוספת לקוח</h2></div><button class="icon-button" id="closeCustomerModal" aria-label="סגירה">×</button></div>
+      <form id="customerForm">
+        <label>חברה<select name="company"></select></label>
+        <label>שם הלקוח<input name="name" required maxlength="60" placeholder="למשל Toshiba" autocomplete="off"></label>
+        <div class="form-row"><label>אימייל<input name="email" type="email" dir="ltr" placeholder="name@company.com" autocomplete="off"></label><label>טלפון<input name="phone" type="tel" dir="ltr" placeholder="050-0000000" autocomplete="off"></label></div>
+        <label>תעריף לשעה<input name="rate" type="number" min="0" step="any" placeholder="ללא תעריף"></label>
+        <label>הערות<textarea name="notes" placeholder="כתובת, איש קשר, תנאי תשלום… (לא חובה)"></textarea></label>
+        <p class="form-hint" id="customerHint" hidden></p>
+        <p class="login-error" id="customerError" hidden></p>
+        <div class="modal-actions"><button type="button" class="secondary-button danger-button" id="deleteCustomer" hidden>מחיקת הלקוח</button><span class="spacer"></span><button type="button" class="secondary-button" id="cancelCustomerModal">ביטול</button><button type="submit" class="primary-button" id="saveCustomer">שמירת הלקוח</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="row-popup" id="rowMenu" role="menu" hidden></div>
+
+  <div class="toast" id="toast" role="status"><span id="toastText">נשמר</span><button type="button" id="toastAction" hidden></button></div>
+  <script src="https://accounts.google.com/gsi/client" id="gsiScript" async defer></script>
+  <script src="config.js?v=7"></script>
+  <script src="cloud.js?v=33"></script>
+  <script src="app.js?v=42"></script>
+  <script src="xlsx.js?v=33"></script>
+  <script src="customers.js?v=42"></script>
+  <script src="details.js?v=41"></script>
+  <script src="requests.js?v=39"></script>
+  <script src="version.js?v=39"></script>
+</body>
+</html>

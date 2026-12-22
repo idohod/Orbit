@@ -1,0 +1,12 @@
+# Firebase deploy cache and local notes
+.firebase/
+.last-deployed-version
+firebase-debug.log
+node_modules/
+
+# Editors and system files
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
