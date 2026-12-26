@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Orbit — ניהול משימות ותשלומים</title>
-  <link rel="stylesheet" href="styles.css?v=46">
+  <link rel="stylesheet" href="styles.css?v=47">
 </head>
 <body class="signed-out">
   <div class="login-screen" id="loginScreen">
@@ -136,6 +136,7 @@
         <div class="request-grid">
           <article class="content-card request-panel">
             <div class="panel-heading"><div><p class="eyebrow">מיילים והודעות מלקוחות</p><h2>תיבת דואר</h2></div><div class="panel-actions"><button class="secondary-button" id="pasteRequest" type="button">הדבקת הודעה</button><button class="primary-button" id="checkEmail" type="button">בדיקת מיילים</button></div></div>
+            <label class="request-filter"><span>חיפוש מיילים ובקשות של</span><select id="requestCustomer" class="sort-select customer-filter"><option value="">כל הלקוחות</option></select></label>
             <div class="tabs request-tabs" id="requestTabs"><button class="tab active" data-filter="open">פתוחות</button><button class="tab" data-filter="done">טופלו</button></div>
             <p class="request-status" id="requestStatus" role="status"></p>
             <div id="requestList" class="request-list"></div>
@@ -215,7 +216,7 @@
   <script src="xlsx.js?v=33"></script>
   <script src="customers.js?v=42"></script>
   <script src="details.js?v=41"></script>
-  <script src="requests.js?v=44"></script>
-  <script src="version.js?v=46"></script>
+  <script src="requests.js?v=47"></script>
+  <script src="version.js?v=47"></script>
 </body>
 </html>

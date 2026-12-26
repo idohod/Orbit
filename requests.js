@@ -17,6 +17,7 @@ let selectedId=null;
 let pasting=false;        // the detail panel shows the "Paste a message" form
 const drafts=new Map();   // what you've set in the detail panel for each request (not saved)
 let checkSeq=0;
+let customerFilter='';    // rateKey of the customer whose emails and requests to show ('' = all)
 
 const saveRequests=()=>localStorage.setItem(userKey('Requests'),JSON.stringify(requests.slice(0,150)));
 const seenKey=()=>userKey('RequestsSeen');
@@ -287,6 +288,39 @@ function buildRequest({id,source,from,subject,body,receivedAt,extra}){
   return {request:r,relevant:!!p.type};
 }
 
+// ---------- One customer only ----------
+// The customers of all your companies; the same name in two companies is one choice.
+function filterCustomers(){
+  const map=new Map();
+  for(const c of companies)for(const x of customersOf(c.id)){
+    const key=rateKey(x.name);if(!key)continue;
+    if(!map.has(key))map.set(key,{key,name:x.name.trim(),emails:new Set()});
+    if(rateKey(x.email))map.get(key).emails.add(rateKey(x.email));
+  }
+  return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,'he'));
+}
+const pickedCustomer=()=>customerFilter?filterCustomers().find(c=>c.key===customerFilter)||null:null;
+// Sent by this customer: from their email address, or with their name as the sender's name.
+function isFrom(r,c){
+  if(c.emails.has(rateKey(r.from.email)))return true;
+  const words=s=>` ${rateKey(s).replace(/[^\p{L}\p{N}]+/gu,' ').trim()} `,name=words(c.name);
+  return !!name.trim()&&words(r.from.name).includes(name);
+}
+const inFilter=r=>{const c=pickedCustomer();return !c||isFrom(r,c)};
+function renderCustomerPicker(){
+  const list=filterCustomers(),select=$('#requestCustomer');
+  if(customerFilter&&!list.some(c=>c.key===customerFilter))customerFilter=''; // renamed or deleted
+  select.innerHTML='<option value="">כל הלקוחות</option>'+list.map(c=>`<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
+  select.value=customerFilter;select.classList.toggle('active',!!customerFilter);
+}
+// The Gmail search. For one customer, all their emails are looked at, not only those with the usual words.
+function mailQuery(c){
+  const base=`in:inbox newer_than:${SEARCH_DAYS}d -from:me -category:promotions -category:social`;
+  if(!c)return `${base} (${SEARCH_WORDS})`;
+  const quote=s=>`from:"${s.replace(/["\\{}()]/g,' ').trim()}"`;
+  return `${base} {${[...c.emails,c.name].map(quote).join(' ')}}`;
+}
+
 // ---------- Gmail ----------
 function decodeBase64Url(data){
   const bin=atob(data.replace(/-/g,'+').replace(/_/g,'/'));
@@ -330,19 +364,23 @@ function requestFromGmail(msg){
 function setStatus(text){$('#requestStatus').textContent=text}
 
 async function checkEmail(){
-  const button=$('#checkEmail');
+  const button=$('#checkEmail'),picked=pickedCustomer();
   // Asked now, while the click lets Google open its window. One permission covers reading, replying and the calendar check.
   const tokenPromise=getGoogleToken([GMAIL_READ_SCOPE,GMAIL_SEND_SCOPE,CALENDAR_SCOPE]);
-  button.disabled=true;setStatus('בודק את המיילים…');
+  button.disabled=true;setStatus(picked?`בודק את המיילים של ${picked.name}…`:'בודק את המיילים…');
   try{
     const token=await tokenPromise;
-    const q=`in:inbox newer_than:${SEARCH_DAYS}d -from:me -category:promotions -category:social (${SEARCH_WORDS})`;
+    const q=mailQuery(picked);
     const list=await calendarRequest('GET',`${GMAIL_API}/messages?maxResults=30&q=${encodeURIComponent(q)}`,token);
     const seen=new Set(readJson(seenKey())||[]);
     const ids=(list.messages||[]).map(m=>m.id).filter(id=>!seen.has(id));
     let added=0,newTasks=0;
     for(const id of ids){
       const msg=await calendarRequest('GET',`${GMAIL_API}/messages/${id}?format=full`,token);
+      if(picked){
+        const from=parseAddress((msg.payload.headers||[]).find(h=>h.name.toLowerCase()==='from')?.value);
+        if(!isFrom({from},picked))continue; // someone else with a similar name: left for a general check
+      }
       seen.add(id); // each email is looked at once
       const r=requestFromGmail(msg);
       if(r&&!requests.some(x=>x.id===r.id)){requests.unshift(r);added++;if(addTransferTask(r))newTasks++}
@@ -350,8 +388,8 @@ async function checkEmail(){
     localStorage.setItem(seenKey(),JSON.stringify([...seen].slice(-500)));
     requests.sort((a,b)=>b.receivedAt-a.receivedAt);
     saveRequests();if(newTasks){saveTasks();renderTasks()}
-    setStatus(added?`${plural(added,'נמצאה בקשה חדשה אחת','בקשות חדשות נמצאו')}.${newTasks?` ${plural(newTasks,'נוספה משימה אחת','משימות נוספו')} להעברת כסף.`:''}`:`אין בקשות חדשות מ-${SEARCH_DAYS} הימים האחרונים.`);
-    if(added){selectedId=requests.find(r=>r.status==='open')?.id||selectedId;pasting=false}
+    setStatus(added?`${plural(added,'נמצאה בקשה חדשה אחת','בקשות חדשות נמצאו')}.${newTasks?` ${plural(newTasks,'נוספה משימה אחת','משימות נוספו')} להעברת כסף.`:''}`:`אין בקשות חדשות${picked?` של ${picked.name}`:''} מ-${SEARCH_DAYS} הימים האחרונים.${picked&&!picked.emails.size?' ללקוח הזה אין כתובת אימייל, ולכן החיפוש היה לפי השם בלבד.':''}`);
+    if(added){selectedId=requests.find(r=>r.status==='open'&&inFilter(r))?.id||selectedId;pasting=false}
     render();
   }catch(err){setStatus(`לא הצלחנו לבדוק את המיילים: ${err.message}.`)}
   finally{button.disabled=false}
@@ -532,9 +570,9 @@ function summary(r){
 
 function renderList(){
   const filter=$('#requestTabs .tab.active')?.dataset.filter||'open';
-  const shown=requests.filter(r=>filter==='open'?r.status==='open':r.status!=='open');
+  const picked=pickedCustomer(),shown=requests.filter(r=>(filter==='open'?r.status==='open':r.status!=='open')&&(!picked||isFrom(r,picked)));
   $('#requestList').innerHTML=shown.length?shown.map(r=>`<button type="button" class="request-card ${r.id===selectedId&&!pasting?'active':''}" data-id="${esc(r.id)}"><div class="request-avatar">${esc(initials(r))}</div><div><strong>${esc(displayName(r))}${(m=>m?` <span class="known-tag">לקוח${companies.length>1?` · ${esc(m.company.name)}`:''}</span>`:'')(customerFor(r))}</strong><p><span class="type-chip ${r.status==='open'?r.parsed.type:'done'}">${r.source==='email'?'מייל':'הודעה'}</span>${esc(summary(r))}</p></div><time>${esc(timeAgo(r.receivedAt))}</time></button>`).join('')
-    :`<div class="request-empty">${filter==='open'?'אין בקשות פתוחות.<br>לחצו על <b>בדיקת מיילים</b> כדי לחפש בקשות חדשות, או על <b>הדבקת הודעה</b> עבור WhatsApp או SMS.':'עדיין לא טופלו בקשות.'}</div>`;
+    :`<div class="request-empty">${picked?(filter==='open'?`אין בקשות פתוחות של ${esc(picked.name)}.<br>לחצו על <b>בדיקת מיילים</b> כדי לחפש רק במיילים שלו.`:`עדיין לא טופלו בקשות של ${esc(picked.name)}.`):filter==='open'?'אין בקשות פתוחות.<br>לחצו על <b>בדיקת מיילים</b> כדי לחפש בקשות חדשות, או על <b>הדבקת הודעה</b> עבור WhatsApp או SMS.':'עדיין לא טופלו בקשות.'}</div>`;
   const open=requests.filter(r=>r.status==='open').length,badge=$('#requestBadge');
   badge.textContent=open;badge.hidden=!open;
 }
@@ -680,7 +718,8 @@ function renderPasteForm(){
 function render(){
   if(!ensureLoaded())return;
   const filter=$('#requestTabs .tab.active')?.dataset.filter||'open';
-  const visible=requests.filter(r=>filter==='open'?r.status==='open':r.status!=='open');
+  renderCustomerPicker();
+  const visible=requests.filter(r=>(filter==='open'?r.status==='open':r.status!=='open')&&inFilter(r));
   if(!pasting&&!visible.some(r=>r.id===selectedId))selectedId=visible[0]?.id||null;
   renderList();renderDetail();
 }
@@ -854,6 +893,7 @@ function addPasted(name,text){
   const t=addTransferTask(request);if(t){saveTasks();renderTasks()}
   saveRequests();
   pasting=false;selectedId=request.id;
+  if(!inFilter(request))customerFilter=''; // so the new message is on screen
   $$('#requestTabs .tab').forEach(t=>t.classList.toggle('active',t.dataset.filter==='open'));
   render();
   if(t)showToast(`נוספה משימה: ${t.name}`,4000);
@@ -867,6 +907,7 @@ const recheckSoon=r=>{clearTimeout(recheckTimer);recheckTimer=setTimeout(()=>che
 const current=()=>requests.find(x=>x.id===selectedId);
 
 $('#checkEmail').addEventListener('click',checkEmail);
+$('#requestCustomer').addEventListener('change',e=>{customerFilter=e.target.value;pasting=false;setStatus('');render()});
 $('#pasteRequest').addEventListener('click',()=>{pasting=true;renderList();renderDetail()});
 $('#requestList').addEventListener('click',e=>{const card=e.target.closest('.request-card');if(!card)return;pasting=false;selectedId=card.dataset.id;renderList();renderDetail()});
 
@@ -924,7 +965,7 @@ detail.addEventListener('input',e=>{
 });
 
 window.renderRequestsView=render;
-window.resetRequestsView=()=>{requests=[];loadedFor=null;selectedId=null;drafts.clear();pasting=false;$('#requestList').innerHTML='';$('#requestDetail').innerHTML='';setStatus('');$('#requestBadge').hidden=true};
+window.resetRequestsView=()=>{requests=[];customerFilter='';loadedFor=null;selectedId=null;drafts.clear();pasting=false;$('#requestList').innerHTML='';$('#requestDetail').innerHTML='';setStatus('');$('#requestBadge').hidden=true};
 // For testing in the browser console: how a message is understood.
 window.orbitInterpret=(text,base=new Date())=>interpret(text,base);
 
