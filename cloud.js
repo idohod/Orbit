@@ -15,7 +15,7 @@ const SDK='https://www.gstatic.com/firebasejs/10.12.2/';
 const KEY=/^orbit([A-Za-z]+):(.+)$/; // orbitTasks:<google sub>, orbitCompanies:<google sub>, …
 const rawSet=Storage.prototype.setItem,rawRemove=Storage.prototype.removeItem;
 
-let loading=null,auth=null,db=null;
+let loading=null,db=null;
 let uid=null,activeSub=null;       // Firebase user id, and the Google account whose keys are synced
 const pending=new Set();           // key names waiting to be saved
 let timer=null,saving=null,status='';
@@ -32,7 +32,6 @@ function ready(){
     await loadScript(SDK+'firebase-app-compat.js');
     await Promise.all([loadScript(SDK+'firebase-auth-compat.js'),loadScript(SDK+'firebase-firestore-compat.js')]);
     firebase.initializeApp(cfg);
-    auth=firebase.auth();db=firebase.firestore();
   })();
   return loading;
 }
@@ -49,19 +48,33 @@ function setStatus(s,detail){
 }
 
 // ---------- Sign in / resume / sign out ----------
-// After "Sign in with Google": the same Google ID token signs the user in to Firebase.
-async function signIn(idToken){
+// Several Google accounts can be signed in on one browser: each has its own Firebase session,
+// kept in a Firebase app named after the account. (Before version 1.6 there was one session, in the
+// default app. It still works for the account it belongs to.)
+const appFor=sub=>{const name='acct-'+sub;return firebase.apps.find(a=>a.name===name)||firebase.initializeApp(cfg,name)};
+const savedSession=app=>new Promise(res=>{const off=app.auth().onAuthStateChanged(u=>{off();res(u)})});
+async function sessionsOf(sub){
   await ready();
-  const r=await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(idToken));
-  uid=r.user.uid;
+  const found=[];
+  for(const app of [appFor(sub),firebase.app()]){const user=await savedSession(app);if(user&&googleSub(user)===sub)found.push({app,user})}
+  return found;
 }
+function use(app,user){db=app.firestore();uid=user.uid}
+// After "Sign in with Google": the same Google ID token signs the user in to Firebase.
+async function signInApp(idToken,sub){
+  await ready();
+  const app=appFor(sub);
+  const r=await app.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(idToken));
+  return {app,user:r.user};
+}
+async function signIn(idToken,sub){const s=await signInApp(idToken,sub);use(s.app,s.user)}
+// Signs in another account without touching the one that's open.
+async function addAccount(idToken,sub){await signInApp(idToken,sub)}
 // On page load: is this Google account still signed in to Firebase on this browser?
 async function resume(sub){
-  await ready();
-  const user=await new Promise(res=>{const off=auth.onAuthStateChanged(u=>{off();res(u)})});
-  if(!user)return false;
-  if(sub&&googleSub(user)&&googleSub(user)!==sub){await auth.signOut();return false}
-  uid=user.uid;return true;
+  const [s]=await sessionsOf(sub);
+  if(!s)return false;
+  use(s.app,s.user);return true;
 }
 // Copies the user's data from the cloud into this browser. Keys this browser has that the cloud
 // doesn't (for example data saved before the cloud was set up) are uploaded.
@@ -76,15 +89,14 @@ async function pull(sub){
   }
   if(pending.size)schedule();else setStatus('saved');
 }
-// Before signing out: save what's left, then remove this user's data from the browser
-// (it stays in the cloud), so the next person on this computer can't see it.
+// Removes one account's data from the browser (it stays in the cloud), so the next person on this
+// computer can't see it, and ends its session. Call flushAll() first to save what's left.
 async function signOut(sub){
-  try{await flush()}catch{}
+  if(sub===activeSub){clearTimeout(timer);uid=null;activeSub=null;pending.clear();setStatus('')}
   const keys=[];
   for(let i=0;i<localStorage.length;i++){const m=KEY.exec(localStorage.key(i));if(m&&m[2]===sub)keys.push(localStorage.key(i))}
   keys.forEach(k=>rawRemove.call(localStorage,k));
-  uid=null;activeSub=null;pending.clear();setStatus('');
-  if(auth)await auth.signOut();
+  for(const s of await sessionsOf(sub))await s.app.auth().signOut();
 }
 
 // ---------- Saving ----------
@@ -112,6 +124,12 @@ async function flush(){
     throw err;
   }finally{saving=null}
 }
+// Saves everything that's waiting. Fails if that isn't done within 8 seconds (for example offline).
+function flushAll(){
+  let late=false;
+  const work=(async()=>{while(!late&&(pending.size||saving))await flush()})();
+  return Promise.race([work,new Promise((_,no)=>setTimeout(()=>{late=true;no(new Error('timeout'))},8000))]);
+}
 function watch(storage,key){
   if(storage!==localStorage||!uid||!activeSub)return;
   const m=KEY.exec(key);
@@ -126,5 +144,5 @@ if(enabled){
   ready().catch(()=>{}); // start loading Firebase early
 }
 
-window.OrbitCloud={enabled,signIn,resume,pull,signOut,flush,get status(){return status}};
+window.OrbitCloud={enabled,signIn,addAccount,resume,pull,signOut,flush,flushAll,get status(){return status}};
 })();

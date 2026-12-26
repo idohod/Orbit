@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Orbit — ניהול משימות ותשלומים</title>
-  <link rel="stylesheet" href="styles.css?v=43">
+  <link rel="stylesheet" href="styles.css?v=46">
 </head>
 <body class="signed-out">
   <div class="login-screen" id="loginScreen">
@@ -12,6 +12,7 @@
       <div class="login-brand"><span class="brand-mark"><span></span></span><span>orbit</span></div>
       <h1>כניסה ל-Orbit</h1>
       <p>תכנון משימות, מעקב אחרי תשלומי לקוחות וטיפול בבקשות לקביעת פגישות.</p>
+      <div class="login-accounts" id="loginAccounts" hidden></div>
       <div id="googleButton" class="google-button-slot"></div>
       <p class="login-error" id="loginError" hidden></p>
       <small class="login-note">המשימות והתשלומים נשמרים במכשיר הזה, בנפרד לכל חשבון Google.</small>
@@ -52,9 +53,11 @@
           <span>הגדרות</span>
         </button>
         <div class="profile">
-          <div class="avatar" id="profileAvatar">JD</div>
-          <div><strong id="profileName"></strong><small id="profileEmail"></small><small class="app-version" data-app-version></small></div>
-          <button class="icon-button sign-out-button" id="signOutButton" aria-label="יציאה" title="יציאה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg></button>
+          <button type="button" class="profile-open" data-open-accounts aria-haspopup="true" aria-expanded="false" title="חשבונות">
+            <span class="avatar" id="profileAvatar">JD</span>
+            <span class="profile-text"><strong id="profileName"></strong><small id="profileEmail"></small><small class="app-version" data-app-version></small></span>
+            <span class="profile-arrow" aria-hidden="true">⌃</span>
+          </button>
         </div>
       </div>
     </aside>
@@ -70,7 +73,7 @@
             <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
             <span class="notification-dot"></span>
           </button>
-          <button class="icon-button notification-button top-sign-out" id="topSignOut" aria-label="יציאה" title="יציאה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg></button>
+          <button class="icon-button notification-button top-sign-out" data-open-accounts aria-haspopup="true" aria-expanded="false" aria-label="חשבונות" title="חשבונות"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.8a3.5 3.5 0 010 6.4M18 14.5a6.5 6.5 0 013.5 5.5"/></svg></button>
           <button class="primary-button" id="addButton"><span>+</span> משימה חדשה</button>
         </div>
       </header>
@@ -194,16 +197,25 @@
   </div>
 
   <div class="row-popup" id="rowMenu" role="menu" hidden></div>
+  <div class="row-popup account-menu" id="accountMenu" hidden></div>
+
+  <div class="modal-backdrop" id="addAccountBackdrop">
+    <div class="modal add-account" role="dialog" aria-modal="true" aria-labelledby="addAccountTitle">
+      <div class="modal-header"><div><p class="eyebrow">חשבונות</p><h2 id="addAccountTitle">הוספת חשבון Google</h2></div><button class="icon-button" data-close-add-account aria-label="סגירה">×</button></div>
+      <div class="add-account-body"><p>לכל חשבון יש חברות, לקוחות, משימות ותשלומים משלו. אפשר לעבור בין החשבונות בלחיצה על השם שלכם.</p><div id="addAccountButton" class="google-button-slot"></div></div>
+    </div>
+  </div>
 
   <div class="toast" id="toast" role="status"><span id="toastText">נשמר</span><button type="button" id="toastAction" hidden></button></div>
   <script src="https://accounts.google.com/gsi/client" id="gsiScript" async defer></script>
   <script src="config.js?v=7"></script>
-  <script src="cloud.js?v=33"></script>
-  <script src="app.js?v=42"></script>
+  <script src="cloud.js?v=46"></script>
+  <script src="accounts.js?v=46"></script>
+  <script src="app.js?v=46"></script>
   <script src="xlsx.js?v=33"></script>
   <script src="customers.js?v=42"></script>
   <script src="details.js?v=41"></script>
-  <script src="requests.js?v=39"></script>
-  <script src="version.js?v=39"></script>
+  <script src="requests.js?v=44"></script>
+  <script src="version.js?v=46"></script>
 </body>
 </html>

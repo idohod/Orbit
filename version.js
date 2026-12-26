@@ -1,7 +1,7 @@
 // The app's version. Raise it for every change you publish (1.1 → 1.2 …).
 // deploy.ps1 copies it into version.json, and copies of the app that are already open
 // see the new number within a minute and offer to refresh.
-window.ORBIT_VERSION='1.4';
+window.ORBIT_VERSION='1.6';
 
 (()=>{
 const CHECK_EVERY=60*1000;

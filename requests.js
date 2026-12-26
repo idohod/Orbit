@@ -429,12 +429,14 @@ function draftFor(r){
   if(d.type==='cancel'&&task){d.date=task.date;d.time=task.time}
   drafts.set(r.id,d);return d;
 }
-// The customer's meetings that already took place, have a price and weren't charged yet.
+// The customer's meetings that already took place, have a price and weren't paid yet
+// (their payment is pending, or was never added).
 function unbilledMeetings(companyId,name){
   const k=rateKey(name);
-  return k?tasks.filter(t=>t.companyId===companyId&&rateKey(t.customer)===k&&meetingPrice(t)>0&&!linkedPayment(t)&&t.date<=iso(new Date())):[];
+  return k?tasks.filter(t=>t.companyId===companyId&&rateKey(t.customer)===k&&(linkedPayment(t)?!isPaid(linkedPayment(t)):meetingPrice(t)>0)&&t.date<=iso(new Date())):[];
 }
-const unbilledTotal=list=>round2(list.reduce((a,t)=>a+meetingPrice(t),0));
+const openAmount=t=>{const p=linkedPayment(t);return p?Number(p.amount)||0:meetingPrice(t)};
+const unbilledTotal=list=>round2(list.reduce((a,t)=>a+openAmount(t),0));
 const meetingMinutes=d=>{const t=findTask(d.taskId);return d.type==='new'||!t?parseDuration(d.duration):parseDuration(t.duration)};
 
 async function checkAvailability(r){
@@ -624,7 +626,7 @@ function renderMeetingsHint(r){
   const d=draftFor(r),box=$('#rqMeetingsHint');if(!box)return;
   const list=d.type==='invoice'?unbilledMeetings(d.companyId,d.customer):[];
   if(!list.length){box.innerHTML='';d.useMeetings=false;return}
-  box.innerHTML=`<label class="check-row"><input type="checkbox" id="rqUseMeetings" ${d.useMeetings?'checked':''}> לחייב על ${plural(list.length,'הפגישה שטרם חויבה','פגישות שטרם חויבו')} (${fmtMoney(unbilledTotal(list))})<small>${list.map(t=>`${esc(t.name)} · ${esc(shortWhen(t.date,t.time))} · ${fmtMoney(meetingPrice(t))}`).join('<br>')}</small></label>`;
+  box.innerHTML=`<label class="check-row"><input type="checkbox" id="rqUseMeetings" ${d.useMeetings?'checked':''}> לחייב על ${plural(list.length,'הפגישה שטרם שולמה','פגישות שטרם שולמו')} (${fmtMoney(unbilledTotal(list))})<small>${list.map(t=>`${esc(t.name)} · ${esc(shortWhen(t.date,t.time))} · ${fmtMoney(openAmount(t))}`).join('<br>')}</small></label>`;
 }
 
 function renderAvailability(r){
@@ -637,7 +639,7 @@ function renderAvailability(r){
     chip.className=`status-chip ${inv?'free':'neutral'}`;chip.textContent=inv?'חשבונית':'העברת כסף';
     if(!amount){box.innerHTML=card('neutral','לא נמצא סכום בהודעה','הזינו את הסכום למטה.');return}
     const title=inv?`יירשם חיוב של ${amount} ${esc(toName(d.customer||'לקוח'))}`:`תירשם הוצאה של ${amount} ${esc(toName(d.customer||''))}`;
-    const small=[company&&companies.length>1?esc(company.name):'',inv?(d.paid?'שולם':'ממתין לתשלום'):(d.paid?'הועבר':'ממתין להעברה'),d.purpose.trim()?`עבור ${esc(d.purpose.trim())}`:'',inv&&d.useMeetings?'כולל הפגישות שטרם חויבו':''].filter(Boolean).join(' · ');
+    const small=[company&&companies.length>1?esc(company.name):'',inv?(d.paid?'שולם':'ממתין לתשלום'):(d.paid?'הועבר':'ממתין להעברה'),d.purpose.trim()?`עבור ${esc(d.purpose.trim())}`:'',inv&&d.useMeetings?'כולל הפגישות שטרם שולמו':''].filter(Boolean).join(' · ');
     box.innerHTML=card(inv?'free':'neutral',title,small+' · יופיע בלשונית תשלומים.');
     return;
   }
@@ -710,7 +712,7 @@ async function respondMoney(r,d){
       const known=ensureCustomer(d.companyId,name,{email:r.from.email||''});
       if(known&&!known.email&&r.from.email&&rateKey(name)===rateKey(customerName(r))){known.email=r.from.email;saveCompanies()}
       // Each meeting gets its own charge, linked to it, so it shows as charged everywhere.
-      if(d.useMeetings)for(const t of unbilledMeetings(d.companyId,name)){const p=chargeMeeting(t,true);if(p){p.status=status;created.push(p);meetings++}}
+      if(d.useMeetings)for(const t of unbilledMeetings(d.companyId,name)){const p=linkedPayment(t)||chargeMeeting(t,true);if(p){p.status=status;created.push(p);meetings++}}
       const rest=round2(amount-created.reduce((a,p)=>a+p.amount,0));
       if(rest>0){const p={id:newId(),createdAt:Date.now(),due:date,type:'income',category:'',customer:name,amount:rest,date,status,note,description,companyId:d.companyId};payments.unshift(p);created.push(p)}
     }else{
@@ -746,7 +748,7 @@ async function respond(r){
   if(!d.reply.trim()){showToast('כתבו קודם תשובה');return}
   let task=findTask(d.taskId);
   const apply=approve&&!r.applied;
-  if(apply&&cancel&&task&&!confirm(`לבטל את „${task.name}” ב${shortWhen(task.date,task.time)}?\n\nהמשימה${task.calendarEventId?' והאירוע שלה ביומן Google':''} יימחקו.`))return;
+  if(apply&&cancel&&task&&!confirm(`לבטל את „${task.name}” ב${shortWhen(task.date,task.time)}?\n\nהמשימה${task.calendarEventId?', האירוע שלה ביומן Google':''} וכל תשלום ממתין עליה יימחקו.`))return;
 
   // Ask Google now, while the click lets it open its window.
   const syncCalendar=localStorage.getItem('orbitCalendarSync')!=='off';
@@ -765,7 +767,7 @@ async function respond(r){
   let calendarWork=null;
   if(apply){
     if(cancel){
-      if(task){tasks.splice(tasks.indexOf(task),1);if(task.calendarEventId)calendarWork=deleteCalendarEvent(task.calendarEventId,Promise.resolve(token))}
+      if(task){tasks.splice(tasks.indexOf(task),1);removePendingCharge(task);if(task.calendarEventId)calendarWork=deleteCalendarEvent(task.calendarEventId,Promise.resolve(token))}
     }else{
       if(!task){
         task={id:Date.now(),createdAt:Date.now(),name:d.title.trim()||`פגישה עם ${customerName(r)}`,duration:d.duration.trim()||'1ש',date:d.date,time:d.time,priority:'Medium',due:d.date,
@@ -777,15 +779,15 @@ async function respond(r){
         // The customer's hourly rate: saved for the customer if they had none, otherwise kept for this meeting.
         const rate=Number(d.rate)||0,saved=customerRate(task.companyId,task.customer);
         if(rate&&!saved)setCustomerRate(task.companyId,task.customer,rate);else if(rate&&rate!==saved)task.rate=rate;
-        tasks.unshift(task);
+        tasks.unshift(task);chargeMeeting(task,true);
       }else{
         if(task.due===task.date)task.due=d.date;
-        task.date=d.date;task.time=d.time;
+        task.date=d.date;task.time=d.time;syncTaskPayment(task,true);
       }
       if(task.calendarEventId||syncCalendar){const t=task;calendarWork=syncTaskToCalendar(t,Promise.resolve(token)).then(ev=>{t.calendarEventId=ev.id;t.calendarLink=ev.htmlLink;saveTasks();renderTasks()})}
     }
     r.applied={type:d.type,taskId:task?task.id:null,date:d.date,time:d.time,at:Date.now()};
-    saveTasks();saveRequests();renderAll();
+    saveTasks();savePayments();saveRequests();renderAll();
   }
   let calendarError='';
   if(calendarWork)try{await calendarWork}catch(err){calendarError=err.message}

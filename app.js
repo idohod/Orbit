@@ -205,24 +205,12 @@ function showProfile(){
 
 function startSession(user){
   currentUser=user;
+  OrbitAccounts.remember(user);
   loadUserData();
   showProfile();
   document.body.classList.remove('signed-out');
   $$('.nav-item[data-view="tasks"]')[0].click();
   renderAll();renderRequests();
-}
-
-function signOut(){
-  commitPendingDelete();
-  // On the website: save what's left to the cloud, then clear this user's data from the browser.
-  if(cloudOn()&&currentUser)OrbitCloud.signOut(currentUser.sub).catch(()=>{});
-  localStorage.removeItem('orbitUser');
-  currentUser=null;tasks=[];payments=[];companies=[];activeCompany='all';calendarToken=null;
-  if(window.google&&google.accounts&&google.accounts.id)google.accounts.id.disableAutoSelect();
-  closeModal();closeCompanyModal();closeRowMenu();
-  if(window.resetRequestsView)window.resetRequestsView();
-  document.body.classList.add('signed-out');
-  showToast('יצאת מהחשבון');
 }
 
 // ---------- Sign in with Google ----------
@@ -243,14 +231,17 @@ const LOGIN_NOTE_LOCAL='המשימות והתשלומים נשמרים במכש�
 const LOGIN_NOTE_CLOUD='הנתונים נשמרים בחשבון שלך, וזמינים מכל מחשב שתיכנסו ממנו.';
 function setLoginBusy(text){
   const note=$('.login-note');note.textContent=text||(cloudOn()?LOGIN_NOTE_CLOUD:LOGIN_NOTE_LOCAL);
-  note.classList.toggle('busy',!!text);$('#googleButton').style.visibility=text?'hidden':'';
+  note.classList.toggle('busy',!!text);$('#googleButton').style.visibility=$('#loginAccounts').style.visibility=text?'hidden':'';
 }
 // Signs in to the cloud, brings this user's data into the browser, then opens the app.
 async function openFromCloud(user,idToken){
   setLoginBusy('טוען את הנתונים שלך…');showLoginError('');
   try{
-    if(idToken)await OrbitCloud.signIn(idToken);
-    else if(!(await OrbitCloud.resume(user.sub))){localStorage.removeItem('orbitUser');setLoginBusy('');return false}
+    if(idToken)await OrbitCloud.signIn(idToken,user.sub);
+    else if(!(await OrbitCloud.resume(user.sub))){
+      // This account's session has ended: it has to sign in with Google again.
+      localStorage.removeItem('orbitUser');OrbitAccounts.forget(user.sub);OrbitAccounts.renderLogin();
+      setLoginBusy('');showLoginError(`צריך להיכנס שוב עם ${user.email||'חשבון Google'}.`);return false}
     await OrbitCloud.pull(user.sub);
   }catch(err){
     setLoginBusy('');
@@ -268,6 +259,7 @@ function handleCredential(response){
   try{p=decodeJwt(response.credential)}catch{showLoginError('התשובה מ-Google לא הייתה קריאה. נסו שוב.');return}
   if(p.aud!==GOOGLE_CLIENT_ID||!p.sub){showLoginError('הכניסה הזו לא הונפקה עבור האפליקציה הזו.');return}
   const user={sub:p.sub,email:p.email||'',name:p.name||'',firstName:p.given_name||(p.name||'').split(' ')[0],picture:p.picture||''};
+  if(currentUser){OrbitAccounts.add(user,response.credential);return} // another account is open
   if(cloudOn()){openFromCloud(user,response.credential).then(ok=>{if(ok)showToast(`נכנסת בתור ${user.email||user.name}`)});return}
   localStorage.setItem('orbitUser',JSON.stringify(user));
   showLoginError('');
@@ -278,7 +270,7 @@ function handleCredential(response){
 function initGoogleLogin(){
   google.accounts.id.initialize({client_id:GOOGLE_CLIENT_ID,callback:handleCredential,ux_mode:'popup',auto_select:false});
   google.accounts.id.renderButton($('#googleButton'),{theme:'outline',size:'large',shape:'pill',text:'signin_with',width:280,locale:'he'});
-  if(!currentUser&&!readJson('orbitUser'))google.accounts.id.prompt();
+  if(!currentUser&&!readJson('orbitUser')&&!OrbitAccounts.list().length)google.accounts.id.prompt();
 }
 
 // ---------- Google Calendar ----------
@@ -520,6 +512,29 @@ function chargeMeeting(t,quiet=false){
   return p;
 }
 
+// ---------- A task and its payment stay in step ----------
+// After a task was edited or moved. hadPrice: whether it had a price before the change.
+// - its payment is still pending: follows the new details, or goes away if the task no longer has a price
+// - no payment, and it has just been given a price: the payment is added
+// - paid payments never change; a payment the user deleted isn't added again by a later edit
+function syncTaskPayment(t,hadPrice){
+  const p=linkedPayment(t),price=meetingPrice(t);
+  if(!p)return !hadPrice&&chargeMeeting(t,true)?'added':null;
+  if(isPaid(p))return null;
+  if(!price){removePendingCharge(t);return 'removed'}
+  const calc=calcText(t),changed=p.amount!==price;
+  if(paymentDue(p)===p.date)p.due=t.date;
+  p.amount=price;p.customer=t.customer||t.name;p.date=t.date;p.companyId=t.companyId;
+  p.note=`פגישה: ${t.name}${calc?` (${calc})`:''}`;
+  return changed?'updated':null;
+}
+// Takes a task's unpaid payment out of the list. Returns {payment,index} so it can be put back, or null.
+function removePendingCharge(t){
+  const p=linkedPayment(t);if(!p||isPaid(p))return null;
+  const index=payments.indexOf(p);payments.splice(index,1);
+  return {payment:p,index};
+}
+
 // Charges every meeting of the company that already took place and wasn't charged yet.
 function chargeCompanyMeetings(companyId){
   const due=tasks.filter(t=>t.companyId===companyId&&meetingPrice(t)>0&&!linkedPayment(t)&&t.date<=iso(today));
@@ -693,6 +708,8 @@ function closeRowMenu(){$('#rowMenu').hidden=true;rowMenuTarget=null}
 function moveToCompany({kind,id},companyId){
   const item=(kind==='task'?tasks:payments).find(x=>x.id===id);if(!item)return;
   item.companyId=companyId;
+  // A task's unpaid payment moves with it.
+  if(kind==='task'){const p=linkedPayment(item);if(p&&!isPaid(p)){p.companyId=companyId;savePayments()}}
   // The customer comes along to the other company's list.
   if(kind==='task'?item.customer:!isExpense(item))ensureCustomer(companyId,item.customer);
   if(kind==='task')saveTasks();else savePayments();
@@ -709,25 +726,28 @@ function deleteItem({kind,id}){
   const list=kind==='task'?tasks:payments;
   const index=list.findIndex(x=>x.id===id);if(index<0)return;
   const [item]=list.splice(index,1);
-  if(kind==='task')saveTasks();else savePayments();
+  // The task's payment goes too, unless it was already paid.
+  const charge=kind==='task'?removePendingCharge(item):null;
+  if(kind==='task'){saveTasks();if(charge)savePayments()}else savePayments();
   renderAll();
   let tokenPromise=null;
   if(kind==='task'&&item.calendarEventId){
     tokenPromise=getCalendarToken(); // asked now, while the click still lets Google open its window
     tokenPromise.catch(()=>{});
   }
-  pendingDelete={kind,item,index,tokenPromise,timer:setTimeout(commitPendingDelete,7000)};
-  const label=kind==='task'?(tokenPromise?'המשימה נמחקה, יחד עם האירוע ביומן Google':'המשימה נמחקה'):isExpense(item)?'ההוצאה נמחקה':'התשלום נמחק';
+  pendingDelete={kind,item,index,charge,tokenPromise,timer:setTimeout(commitPendingDelete,7000)};
+  const label=kind==='task'?(tokenPromise||charge?`המשימה נמחקה, יחד עם ${[charge&&`התשלום הממתין (${fmtMoney(charge.payment.amount)})`,tokenPromise&&'האירוע ביומן Google'].filter(Boolean).join(' ועם ')}`:'המשימה נמחקה'):isExpense(item)?'ההוצאה נמחקה':'התשלום נמחק';
   showToast(label,7000,{label:'ביטול',onClick:undoDelete});
 }
 
 function undoDelete(){
   if(!pendingDelete)return;
   clearTimeout(pendingDelete.timer);
-  const {kind,item,index}=pendingDelete;pendingDelete=null;
+  const {kind,item,index,charge}=pendingDelete;pendingDelete=null;
   const list=kind==='task'?tasks:payments;
   list.splice(Math.min(index,list.length),0,item);
-  if(kind==='task')saveTasks();else savePayments();
+  if(charge)payments.splice(Math.min(charge.index,payments.length),0,charge.payment);
+  if(kind==='task'){saveTasks();if(charge)savePayments()}else savePayments();
   renderAll();
   showToast(kind==='task'?'המשימה שוחזרה':'התשלום שוחזר');
 }
@@ -736,7 +756,7 @@ function commitPendingDelete(){
   if(!pendingDelete)return;
   clearTimeout(pendingDelete.timer);
   const {item,tokenPromise}=pendingDelete;pendingDelete=null;
-  if(tokenPromise)deleteCalendarEvent(item.calendarEventId,tokenPromise)
+  if(tokenPromise)return deleteCalendarEvent(item.calendarEventId,tokenPromise)
     .catch(err=>showToast(`המשימה נמחקה, אבל האירוע ביומן Google לא נמחק: ${err.message}`,6000));
 }
 
@@ -853,7 +873,7 @@ function updateChargePreview(){
   const rate=Number(el.rate.value)||0,hours=parseDuration(el.duration.value)/60;
   const preview=$('#chargePreview'),saveField=$('#saveRateField');
   preview.hidden=!customer;
-  preview.textContent=!customer?'':rate?`לחיוב: ${fmtHours(hours)} × ${fmtMoney(rate)} לשעה = ${fmtMoney(round2(rate*hours))}`:`אין תעריף לשעה ${toName(customer)} בחברה הזו. הזינו תעריף כדי לחייב על הפגישה.`;
+  preview.textContent=!customer?'':rate?`לחיוב: ${fmtHours(hours)} × ${fmtMoney(rate)} לשעה = ${fmtMoney(round2(rate*hours))}${$('#itemForm').dataset.editId?'':' · יתווסף אוטומטית לתשלומים'}`:`אין תעריף לשעה ${toName(customer)} בחברה הזו. הזינו תעריף כדי שהתשלום יחושב ויתווסף.`;
   saveField.hidden=!(customer&&rate&&rate!==saved);
   $('#saveRateLabel').textContent=saved?`לעדכן את התעריף של ${customer} מ-${fmtMoney(saved)} ל-${fmtMoney(rate)} לשעה (אחרת רק לפגישה הזו)`:`לשמור ${fmtMoney(rate)} לשעה כתעריף של ${customer}`;
 }
@@ -914,34 +934,38 @@ $('#itemForm').addEventListener('submit',e=>{
       priority:f.get('priority'),notes:String(f.get('notes')||'').trim(),description:String(f.get('description')||'').trim(),companyId:f.get('taskCompany'),
       customer:String(f.get('taskCustomer')||'').trim(),due:f.get('due')||date
     };
+    const before=editId?tasks.find(t=>t.id===editId):null,hadPrice=!!before&&meetingPrice(before)>0;
     // The hourly rate: saved as the customer's rate, or kept for this meeting only.
     const rate=Number(f.get('rate'))||0,saved=customerRate(fields.companyId,fields.customer);
     fields.rate=null;
     if(fields.customer&&rate&&rate!==saved){if(f.get('saveRate')==='on')setCustomerRate(fields.companyId,fields.customer,rate);else fields.rate=rate}
     if(fields.customer)ensureCustomer(fields.companyId,fields.customer);
-    let task;
+    let task,payNote='';
     if(editId){
       task=tasks.find(t=>t.id===editId);
       if(!task){closeModal();showToast('המשימה הזו כבר לא קיימת');return}
       Object.assign(task,fields);
-      // A charge that isn't paid yet follows the meeting's new details.
-      const p=linkedPayment(task);
-      if(p&&!isPaid(p)&&meetingPrice(task)){p.amount=meetingPrice(task);p.customer=fields.customer||fields.name;p.date=fields.date;p.companyId=fields.companyId;p.note=`פגישה: ${fields.name}${calcText(task)?` (${calcText(task)})`:''}`;savePayments()}
+      const result=syncTaskPayment(task,hadPrice);
+      payNote=result==='added'?` · נוסף תשלום של ${fmtMoney(meetingPrice(task))}`:result==='updated'?` · התשלום עודכן ל-${fmtMoney(meetingPrice(task))}`:result==='removed'?' · התשלום הממתין הוסר':'';
+      savePayments();
     }else{
       localStorage.setItem('orbitCalendarSync',wantCalendar?'on':'off');
       task={id:Date.now(),...fields,done:false,createdAt:Date.now()};
       tasks.unshift(task);
+      // The payment required (rate × length) is added to Payments right away, as pending.
+      const p=chargeMeeting(task,true);
+      if(p){savePayments();payNote=` · נוסף תשלום של ${fmtMoney(p.amount)}`}
     }
     saveTasks();
     renderTasks();renderPayments();
     if(wantCalendar){
       const updating=!!task.calendarEventId;
-      showToast(updating?'המשימה נשמרה. מעדכן את יומן Google…':'המשימה נשמרה. מוסיף ליומן Google…',6000);
+      showToast(`המשימה נשמרה${payNote}. ${updating?'מעדכן את יומן Google…':'מוסיף ליומן Google…'}`,6000);
       syncTaskToCalendar(task,getCalendarToken())
         .then(ev=>{task.calendarEventId=ev.id;task.calendarLink=ev.htmlLink;if(currentUser){saveTasks();renderTasks()}showToast(updating?'האירוע ביומן Google עודכן':'נוסף ליומן Google')})
         .catch(err=>showToast(`המשימה נשמרה, אבל יומן Google לא עודכן: ${err.message}`,6000));
     }else{
-      showToast(savedMessage('task',task.companyId,!!editId));
+      showToast(savedMessage('task',task.companyId,!!editId)+payNote,payNote?4000:2200);
     }
   }else{
     const customer=String(f.get('customer')||'').trim();
@@ -1146,10 +1170,9 @@ paymentCard.addEventListener('dragover',e=>{if(![...e.dataTransfer.types].includ
 paymentCard.addEventListener('dragleave',e=>{if(!paymentCard.contains(e.relatedTarget))paymentCard.classList.remove('drop-active')});
 paymentCard.addEventListener('drop',e=>{e.preventDefault();paymentCard.classList.remove('drop-active');importPaymentPdf(e.dataTransfer.files[0])});
 
-$('#signOutButton').addEventListener('click',signOut);
-$('#topSignOut').addEventListener('click',signOut);
-
+OrbitAccounts.renderLogin();
 setLoginBusy('');
 const savedUser=readJson('orbitUser');
 if(savedUser&&savedUser.sub){if(cloudOn())openFromCloud(savedUser);else startSession(savedUser)}
+OrbitAccounts.showPendingToast();
 setupGoogleLogin();

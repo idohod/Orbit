@@ -250,3 +250,27 @@ html[dir="rtl"] body{font-family:"Segoe UI","Rubik","Heebo",Arial,sans-serif}
 #itemForm textarea[name="notes"]{height:60px}
 @media(max-height:760px){.modal .modal-header{height:auto;min-height:0;padding:12px 20px}.modal .modal-header .eyebrow{margin-bottom:2px}#itemForm input,#itemForm select{height:38px}}
 @media(max-width:520px){.modal{max-height:calc(100dvh - 16px)}}
+
+/* Several Google accounts: profile button, account menu, add-account window, sign-in screen */
+.profile{display:block}
+.profile-open{width:100%;display:grid;grid-template-columns:38px minmax(0,1fr) 14px;align-items:center;gap:8px;border:0;border-radius:9px;background:transparent;padding:6px 4px;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.profile-open:hover,.profile-open[aria-expanded="true"]{background:#f7f8fb}
+.profile-text{min-width:0}
+.profile-text strong,.profile-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-arrow{color:#9aa3b1;font-size:14px}
+.account-menu{width:290px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto}
+.account-row{width:100%;display:flex;align-items:center;gap:10px;border:0;background:transparent;font:inherit;color:var(--ink);cursor:pointer}
+.account-avatar{width:32px;height:32px;flex:none;font-size:11px;overflow:hidden}
+.account-text{min-width:0;flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.account-text b,.account-text span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-text b{font-size:13px}.account-text span{font-size:11px;color:var(--muted)}
+.account-check{color:var(--green);font-weight:800}
+.account-plus{width:32px;height:32px;flex:none;border:1px dashed #c9cfdb;border-radius:50%;display:grid;place-items:center;font-size:17px;color:var(--purple)}
+.add-account-body{padding:18px 20px 26px}.add-account-body p{margin:0 0 18px;color:var(--muted);font-size:13px;line-height:1.6}
+.login-accounts{margin-bottom:14px}.login-accounts[hidden]{display:none}
+.login-accounts p{margin:0 0 8px;color:var(--muted);font-size:12px}
+.login-accounts .account-row{border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px}
+.login-accounts .account-row:hover{background:#fafaff;border-color:#d9d6ff}
+.login-accounts p:last-child{margin-top:14px}
+@media(max-width:1050px){.profile-open{grid-template-columns:38px;justify-content:center}.profile-text,.profile-arrow{display:none}}
+@media(max-width:780px){.profile{display:none}}
